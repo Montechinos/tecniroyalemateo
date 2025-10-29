@@ -2,6 +2,7 @@ import "../global.css"
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import axios from 'axios';
 import { SearchBar } from '../components/SearchBar';
 import { PokemonCard } from '../components/PokemonCard';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -28,10 +29,10 @@ const PokemonApp = () => {
 
   const fetchPokemonById = async (id: number): Promise<Pokemon | null> => {
     try {
-      const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`);
-      const data = await response.json();
-      return parsePokemonData(data);
+      const response = await axios.get(`https://pokeapi.co/api/v2/pokemon/${id}`);
+      return parsePokemonData(response.data);
     } catch (error) {
+      console.error('Error fetching pokemon by ID:', error);
       return null;
     }
   };
@@ -46,33 +47,31 @@ const PokemonApp = () => {
     setError('');
 
     try {
-      const response = await fetch(
+      const response = await axios.get(
         `https://pokeapi.co/api/v2/pokemon/${search.toLowerCase()}`
       );
 
-      if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error(`Error 404: No se encontró ningún pokémon llamado "${search}".`);
-        } else if (response.status === 500) {
-          throw new Error('Error 500: El servidor está teniendo problemas. Intenta más tarde.');
-        } else if (response.status === 503) {
-          throw new Error('Error 503: El servicio no está disponible temporalmente.');
-        } else {
-          throw new Error(`Error ${response.status}: Algo salió mal al buscar el pokémon.`);
-        }
-      }
-
-      const data = await response.json();
-      const pokemon = parsePokemonData(data);
+      const pokemon = parsePokemonData(response.data);
       
       // Navegar a la página de detalle
       router.push(`/pokemon/${pokemon.id}`);
     } catch (err: any) {
-      if (err.message.startsWith('Error')) {
-        setError(err.message);
-      } else if (err.name === 'TypeError') {
+      if (err.response) {
+        // Error de respuesta del servidor
+        if (err.response.status === 404) {
+          setError(`Error 404: No se encontró ningún pokémon llamado "${search}".`);
+        } else if (err.response.status === 500) {
+          setError('Error 500: El servidor está teniendo problemas. Intenta más tarde.');
+        } else if (err.response.status === 503) {
+          setError('Error 503: El servicio no está disponible temporalmente.');
+        } else {
+          setError(`Error ${err.response.status}: Algo salió mal al buscar el pokémon.`);
+        }
+      } else if (err.request) {
+        // Error de red (no hay respuesta)
         setError('Error de Red: No hay conexión a internet. Verifica tu conexión.');
       } else {
+        // Otro tipo de error
         setError(`Error desconocido: ${err.message || 'Algo salió mal.'}`);
       }
     } finally {

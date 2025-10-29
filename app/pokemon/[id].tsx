@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import axios from 'axios';
 import { PokemonDetail } from '../../components/PokemonDetail';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { Pokemon } from '../../types/pokemon';
@@ -30,28 +31,28 @@ const PokemonDetailPage = () => {
         throw new Error(`Error 404: El ID "${pokemonId}" no es válido. Debe ser un número entre 1 y 1010.`);
       }
 
-      const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${pokemonId}`);
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error(`Error 404: No se encontró el pokémon con ID "${pokemonId}".`);
-        } else if (response.status === 500) {
-          throw new Error('Error 500: El servidor está teniendo problemas. Intenta más tarde.');
-        } else if (response.status === 503) {
-          throw new Error('Error 503: El servicio no está disponible temporalmente.');
-        } else {
-          throw new Error(`Error ${response.status}: Algo salió mal al cargar el pokémon.`);
-        }
-      }
-
-      const data = await response.json();
-      setPokemon(parsePokemonData(data));
+      const response = await axios.get(`https://pokeapi.co/api/v2/pokemon/${pokemonId}`);
+      setPokemon(parsePokemonData(response.data));
     } catch (err: any) {
-      if (err.message.startsWith('Error')) {
+      if (err.message && err.message.startsWith('Error')) {
+        // Error de validación personalizado
         setError(err.message);
-      } else if (err.name === 'TypeError') {
+      } else if (err.response) {
+        // Error de respuesta del servidor
+        if (err.response.status === 404) {
+          setError(`Error 404: No se encontró el pokémon con ID "${pokemonId}".`);
+        } else if (err.response.status === 500) {
+          setError('Error 500: El servidor está teniendo problemas. Intenta más tarde.');
+        } else if (err.response.status === 503) {
+          setError('Error 503: El servicio no está disponible temporalmente.');
+        } else {
+          setError(`Error ${err.response.status}: Algo salió mal al cargar el pokémon.`);
+        }
+      } else if (err.request) {
+        // Error de red (no hay respuesta)
         setError('Error de Red: No hay conexión a internet. Verifica tu conexión.');
       } else {
+        // Otro tipo de error
         setError(`Error desconocido: ${err.message || 'Algo salió mal.'}`);
       }
       console.error(err);
