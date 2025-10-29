@@ -1,669 +1,367 @@
-import "./global.css"
+import "../global.css"
 import React, { useState, useEffect } from 'react';
-import { Search, Package, Pickaxe, Sword, Apple, Gem, Shield, Box } from 'lucide-react';
+import { View, Text, TextInput, Image, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 
-export default function MinecraftBrowser() {
-  const [items, setItems] = useState([]);
-  const [blocks, setBlocks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('items');
+interface PokemonStats {
+  hp: number;
+  attack: number;
+  defense: number;
+  specialAttack: number;
+  specialDefense: number;
+  speed: number;
+}
+
+interface Pokemon {
+  id: number;
+  name: string;
+  image: string;
+  types: string[];
+  height: number;
+  weight: number;
+  stats: PokemonStats;
+  abilities: string[];
+}
+
+const PokemonApp = () => {
+  const [pokemon, setPokemon] = useState<Pokemon | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedItem, setSelectedItem] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [randomPokemon, setRandomPokemon] = useState<Pokemon[]>([]);
 
   useEffect(() => {
-    fetchData();
+    loadRandomPokemon();
   }, []);
 
-  const fetchData = async () => {
+  const loadRandomPokemon = async () => {
+    const randomIds = Array.from({ length: 6 }, () => Math.floor(Math.random() * 151) + 1);
+    const promises = randomIds.map(id => fetchPokemonById(id));
+    const results = await Promise.all(promises);
+    setRandomPokemon(results.filter(p => p !== null) as Pokemon[]);
+  };
+
+  const fetchPokemonById = async (id: number): Promise<Pokemon | null> => {
     try {
-      setLoading(true);
-      
-      const itemsResponse = await fetch('https://minecraft-api.vercel.app/api/items');
-      const itemsData = await itemsResponse.json();
-      setItems(itemsData.slice(0, 50));
-      
-      const blocksResponse = await fetch('https://minecraft-api.vercel.app/api/blocks');
-      const blocksData = await blocksResponse.json();
-      setBlocks(blocksData.slice(0, 50));
-      
+      const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`);
+      const data = await response.json();
+      return parsePokemonData(data);
     } catch (error) {
-      console.error('Error fetching data:', error);
+      return null;
+    }
+  };
+
+  const fetchPokemon = async (search: string) => {
+    if (!search.trim()) {
+      setError('Por favor ingresa un nombre o ID');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await fetch(
+        `https://pokeapi.co/api/v2/pokemon/${search.toLowerCase()}`
+      );
+
+      if (!response.ok) {
+        throw new Error('Pokémon no encontrado');
+      }
+
+      const data = await response.json();
+      setPokemon(parsePokemonData(data));
+    } catch (err) {
+      setError('Pokémon no encontrado. Intenta con otro nombre o ID.');
+      setPokemon(null);
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredItems = items.filter(item =>
-    item.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const filteredBlocks = blocks.filter(block =>
-    block.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const getCategoryIcon = (item) => {
-    const name = item.name.toLowerCase();
-    if (name.includes('sword') || name.includes('axe')) return <Sword style={{ width: '20px', height: '20px' }} />;
-    if (name.includes('pickaxe') || name.includes('shovel')) return <Pickaxe style={{ width: '20px', height: '20px' }} />;
-    if (name.includes('food') || name.includes('apple') || name.includes('bread')) return <Apple style={{ width: '20px', height: '20px' }} />;
-    if (name.includes('diamond') || name.includes('emerald')) return <Gem style={{ width: '20px', height: '20px' }} />;
-    if (name.includes('armor') || name.includes('helmet')) return <Shield style={{ width: '20px', height: '20px' }} />;
-    return <Package style={{ width: '20px', height: '20px' }} />;
+  const parsePokemonData = (data: any): Pokemon => {
+    return {
+      id: data.id,
+      name: data.name,
+      image: data.sprites.other['official-artwork'].front_default || data.sprites.front_default,
+      types: data.types.map((t: any) => t.type.name),
+      height: data.height / 10, // convertir a metros
+      weight: data.weight / 10, // convertir a kg
+      stats: {
+        hp: data.stats[0].base_stat,
+        attack: data.stats[1].base_stat,
+        defense: data.stats[2].base_stat,
+        specialAttack: data.stats[3].base_stat,
+        specialDefense: data.stats[4].base_stat,
+        speed: data.stats[5].base_stat,
+      },
+      abilities: data.abilities.map((a: any) => a.ability.name),
+    };
   };
 
-  if (loading) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        background: 'linear-gradient(to bottom, #14532d, #166534, #292524)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center'
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            display: 'inline-block',
-            width: '64px',
-            height: '64px',
-            border: '4px solid #4ade80',
-            borderTop: '4px solid transparent',
-            borderRadius: '8px',
-            animation: 'spin 1s linear infinite',
-            marginBottom: '16px'
-          }}></div>
-          <p style={{
-            color: '#4ade80',
-            fontSize: '20px',
-            fontWeight: 'bold',
-            fontFamily: 'monospace'
-          }}>
-            LOADING MINECRAFT...
-          </p>
-        </div>
-        <style>{`
-          @keyframes spin {
-            to { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
-  }
+  const getTypeColor = (type: string) => {
+    const colors: { [key: string]: string } = {
+      normal: '#A8A878',
+      fire: '#F08030',
+      water: '#6890F0',
+      electric: '#F8D030',
+      grass: '#78C850',
+      ice: '#98D8D8',
+      fighting: '#C03028',
+      poison: '#A040A0',
+      ground: '#E0C068',
+      flying: '#A890F0',
+      psychic: '#F85888',
+      bug: '#A8B820',
+      rock: '#B8A038',
+      ghost: '#705898',
+      dragon: '#7038F8',
+      dark: '#705848',
+      steel: '#B8B8D0',
+      fairy: '#EE99AC',
+    };
+    return colors[type] || '#A8A878';
+  };
+
+  const StatBar = ({ label, value, color }: { label: string; value: number; color: string }) => (
+    <View className="mb-3">
+      <View className="flex-row justify-between mb-1">
+        <Text className="text-gray-700 font-bold text-xs uppercase">{label}</Text>
+        <Text className="text-gray-900 font-bold">{value}</Text>
+      </View>
+      <View className="h-3 bg-gray-300 rounded-full border-2 border-gray-800 overflow-hidden">
+        <View
+          style={{
+            width: `${(value / 255) * 100}%`,
+            backgroundColor: color,
+          }}
+          className="h-full border-r-2 border-gray-800"
+        />
+      </View>
+    </View>
+  );
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      background: 'linear-gradient(to bottom, #14532d, #166534, #292524)'
-    }}>
-      {/* Header */}
-      <div style={{
-        backgroundColor: '#292524',
-        borderBottom: '4px solid #0c0a09',
-        boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
-      }}>
-        <div style={{
-          maxWidth: '1280px',
-          margin: '0 auto',
-          padding: '24px 16px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{
-              width: '64px',
-              height: '64px',
-              background: 'linear-gradient(to bottom right, #16a34a, #166534)',
-              border: '4px solid #0c0a09',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Box style={{ width: '40px', height: '40px', color: '#d6d3d1' }} />
-            </div>
-            <div>
-              <h1 style={{
-                fontSize: '36px',
-                fontWeight: '900',
-                color: '#4ade80',
-                fontFamily: 'monospace',
-                textShadow: '3px 3px 0 #1a1a1a'
-              }}>
-                MINECRAFT
-              </h1>
-              <p style={{
-                color: '#d6d3d1',
-                fontSize: '18px',
-                fontWeight: 'bold',
-                fontFamily: 'monospace'
-              }}>
-                Item & Block Database
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+    <ScrollView className="flex-1 bg-red-600">
+      {/* Header Estilo Pokémon */}
+      <View className="bg-red-700 pt-12 pb-6 px-4 border-b-8 border-gray-900">
+        <View className="flex-row items-center justify-center mb-4">
+          <View className="w-12 h-12 bg-white rounded-full border-4 border-gray-900 mr-3">
+            <View className="w-full h-full rounded-full border-2 border-blue-400" />
+          </View>
+          <Text className="text-5xl font-black text-yellow-300" style={{ textShadowColor: '#1a1a1a', textShadowOffset: { width: 3, height: 3 }, textShadowRadius: 0 }}>
+            POKÉDEX
+          </Text>
+        </View>
+        <Text className="text-center text-white font-bold text-sm">
+          ¡Atrapa información de todos!
+        </Text>
+      </View>
 
-      {/* Search Bar */}
-      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '24px 16px' }}>
-        <div style={{ position: 'relative' }}>
-          <div style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundColor: '#0c0a09',
-            border: '4px solid #0c0a09'
-          }}></div>
-          <div style={{
-            position: 'relative',
-            backgroundColor: '#292524',
-            border: '2px solid #57534e'
-          }}>
-            <Search style={{
-              position: 'absolute',
-              left: '16px',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: '#78716c',
-              width: '24px',
-              height: '24px'
-            }} />
-            <input
-              type="text"
-              placeholder="Search items and blocks..."
+      {/* Barra de Búsqueda */}
+      <View className="p-4 bg-red-500">
+        <View className="bg-white rounded-lg border-4 border-gray-900 overflow-hidden">
+          <View className="flex-row items-center p-3">
+            <TextInput
+              className="flex-1 text-lg font-bold text-gray-800"
+              placeholder="Buscar Pokémon por nombre o ID..."
+              placeholderTextColor="#9CA3AF"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{
-                width: '100%',
-                paddingLeft: '56px',
-                paddingRight: '16px',
-                paddingTop: '16px',
-                paddingBottom: '16px',
-                backgroundColor: 'transparent',
-                color: 'white',
-                fontSize: '18px',
-                fontFamily: 'monospace',
-                border: 'none',
-                outline: 'none'
-              }}
+              onChangeText={setSearchTerm}
+              onSubmitEditing={() => fetchPokemon(searchTerm)}
             />
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 16px' }}>
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
-          {[
-            { id: 'items', label: 'ITEMS', icon: <Package style={{ width: '20px', height: '20px' }} /> },
-            { id: 'blocks', label: 'BLOCKS', icon: <Box style={{ width: '20px', height: '20px' }} /> }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '12px 24px',
-                fontWeight: 'bold',
-                fontSize: '18px',
-                fontFamily: 'monospace',
-                border: '4px solid',
-                borderColor: activeTab === tab.id ? '#14532d' : '#0c0a09',
-                backgroundColor: activeTab === tab.id ? '#15803d' : '#44403c',
-                color: activeTab === tab.id ? 'white' : '#d6d3d1',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-                boxShadow: activeTab === tab.id ? 'none' : '0 4px 0 #1a1a1a',
-                transform: activeTab === tab.id ? 'translateY(4px)' : 'none'
-              }}
+            <TouchableOpacity
+              onPress={() => fetchPokemon(searchTerm)}
+              className="bg-blue-500 p-3 rounded-lg border-2 border-gray-900 ml-2"
+              style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.5, shadowRadius: 0 }}
             >
-              {tab.icon}
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
+              <Text className="text-2xl">🔍</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
-      {/* Content Grid */}
-      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 16px 48px' }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-          gap: '16px'
-        }}>
-          {activeTab === 'items' && filteredItems.map((item) => (
-            <div
-              key={item.namespacedId}
-              onClick={() => setSelectedItem(item)}
-              style={{
-                backgroundColor: '#292524',
-                border: '4px solid #0c0a09',
-                boxShadow: '0 4px 0 #1a1a1a',
-                cursor: 'pointer',
-                transition: 'all 0.3s'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.borderColor = '#15803d'}
-              onMouseLeave={(e) => e.currentTarget.style.borderColor = '#0c0a09'}
-            >
-              <div style={{
-                position: 'relative',
-                backgroundColor: '#44403c',
-                height: '160px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderBottom: '4px solid #0c0a09',
-                overflow: 'hidden'
-              }}>
-                {item.image ? (
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    style={{
-                      maxWidth: '100%',
-                      maxHeight: '100%',
-                      imageRendering: 'pixelated',
-                      transition: 'transform 0.3s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.1)'}
-                    onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                  />
-                ) : (
-                  <div style={{
-                    width: '96px',
-                    height: '96px',
-                    backgroundColor: '#57534e',
-                    border: '4px solid #0c0a09',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    {getCategoryIcon(item)}
-                  </div>
-                )}
-                {item.renewable && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '8px',
-                    right: '8px',
-                    backgroundColor: '#16a34a',
-                    border: '2px solid #14532d',
-                    color: 'white',
-                    fontSize: '10px',
-                    padding: '4px 8px',
-                    fontWeight: 'bold',
-                    fontFamily: 'monospace'
-                  }}>
-                    RENEWABLE
-                  </div>
-                )}
-              </div>
-              <div style={{ padding: '16px', backgroundColor: '#292524' }}>
-                <h3 style={{
-                  color: 'white',
-                  fontWeight: 'bold',
-                  fontSize: '14px',
-                  marginBottom: '4px',
-                  fontFamily: 'monospace'
-                }}>
-                  {item.name}
-                </h3>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: '#78716c',
-                  fontSize: '12px',
-                  fontFamily: 'monospace'
-                }}>
-                  <span style={{
-                    backgroundColor: '#0c0a09',
-                    padding: '4px 8px',
-                    border: '2px solid #44403c'
-                  }}>
-                    x{item.stackSize}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ))}
+        {error ? (
+          <View className="mt-3 bg-red-800 p-3 rounded-lg border-4 border-gray-900">
+            <Text className="text-white font-bold text-center">{error}</Text>
+          </View>
+        ) : null}
+      </View>
 
-          {activeTab === 'blocks' && filteredBlocks.map((block) => (
-            <div
-              key={block.namespacedId}
-              onClick={() => setSelectedItem(block)}
-              style={{
-                backgroundColor: '#292524',
-                border: '4px solid #0c0a09',
-                boxShadow: '0 4px 0 #1a1a1a',
-                cursor: 'pointer',
-                transition: 'all 0.3s'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.borderColor = '#15803d'}
-              onMouseLeave={(e) => e.currentTarget.style.borderColor = '#0c0a09'}
-            >
-              <div style={{
-                position: 'relative',
-                backgroundColor: '#44403c',
-                height: '160px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderBottom: '4px solid #0c0a09',
-                overflow: 'hidden'
-              }}>
-                {block.image ? (
-                  <img
-                    src={block.image}
-                    alt={block.name}
-                    style={{
-                      maxWidth: '100%',
-                      maxHeight: '100%',
-                      imageRendering: 'pixelated',
-                      transition: 'transform 0.3s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.1)'}
-                    onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                  />
-                ) : (
-                  <div style={{
-                    width: '96px',
-                    height: '96px',
-                    backgroundColor: '#57534e',
-                    border: '4px solid #0c0a09',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}>
-                    <Box style={{ width: '48px', height: '48px', color: '#78716c' }} />
-                  </div>
-                )}
-                {block.transparent && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '8px',
-                    right: '8px',
-                    backgroundColor: '#2563eb',
-                    border: '2px solid #1e40af',
-                    color: 'white',
-                    fontSize: '10px',
-                    padding: '4px 8px',
-                    fontWeight: 'bold',
-                    fontFamily: 'monospace'
-                  }}>
-                    TRANSPARENT
-                  </div>
-                )}
-              </div>
-              <div style={{ padding: '16px', backgroundColor: '#292524' }}>
-                <h3 style={{
-                  color: 'white',
-                  fontWeight: 'bold',
-                  fontSize: '14px',
-                  marginBottom: '4px',
-                  fontFamily: 'monospace'
-                }}>
-                  {block.name}
-                </h3>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: '#78716c',
-                  fontSize: '12px',
-                  fontFamily: 'monospace'
-                }}>
-                  <span style={{
-                    backgroundColor: '#0c0a09',
-                    padding: '4px 8px',
-                    border: '2px solid #44403c'
-                  }}>
-                    x{block.stackSize}
-                  </span>
-                  {block.hardness !== undefined && (
-                    <span style={{
-                      backgroundColor: '#0c0a09',
-                      padding: '4px 8px',
-                      border: '2px solid #44403c'
-                    }}>
-                      ⛏ {block.hardness}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {((activeTab === 'items' && filteredItems.length === 0) ||
-          (activeTab === 'blocks' && filteredBlocks.length === 0)) && (
-          <div style={{ textAlign: 'center', paddingTop: '48px', paddingBottom: '48px' }}>
-            <div style={{
-              display: 'inline-block',
-              backgroundColor: '#292524',
-              border: '4px solid #0c0a09',
-              padding: '32px'
-            }}>
-              <p style={{
-                color: '#78716c',
-                fontSize: '20px',
-                fontWeight: 'bold',
-                fontFamily: 'monospace'
-              }}>
-                NO {activeTab.toUpperCase()} FOUND
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Modal */}
-      {selectedItem && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            zIndex: 50
-          }}
-          onClick={() => setSelectedItem(null)}
-        >
-          <div
-            style={{
-              backgroundColor: '#292524',
-              border: '8px solid #0c0a09',
-              maxWidth: '672px',
-              width: '100%',
-              boxShadow: '0 8px 0 #1a1a1a'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{
-              backgroundColor: '#0c0a09',
-              borderBottom: '4px solid #0c0a09',
-              padding: '16px'
-            }}>
-              <h2 style={{
-                fontSize: '24px',
-                fontWeight: '900',
-                color: '#4ade80',
-                fontFamily: 'monospace',
-                textShadow: '2px 2px 0 #1a1a1a'
-              }}>
-                {selectedItem.name}
-              </h2>
-            </div>
-            
-            <div style={{ padding: '24px' }}>
-              <div style={{ display: 'flex', gap: '24px', marginBottom: '24px' }}>
-                <div style={{ flexShrink: 0 }}>
-                  {selectedItem.image ? (
-                    <img
-                      src={selectedItem.image}
-                      alt={selectedItem.name}
-                      style={{
-                        width: '128px',
-                        height: '128px',
-                        imageRendering: 'pixelated',
-                        backgroundColor: '#44403c',
-                        border: '4px solid #0c0a09',
-                        padding: '8px'
-                      }}
-                    />
-                  ) : (
-                    <div style={{
-                      width: '128px',
-                      height: '128px',
-                      backgroundColor: '#44403c',
-                      border: '4px solid #0c0a09',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}>
-                      <Box style={{ width: '64px', height: '64px', color: '#78716c' }} />
-                    </div>
-                  )}
-                </div>
-                
-                <div style={{ flex: 1 }}>
-                  {selectedItem.description && (
-                    <p style={{
-                      color: '#d6d3d1',
-                      marginBottom: '16px',
-                      fontFamily: 'monospace'
-                    }}>
-                      {selectedItem.description}
-                    </p>
-                  )}
-                  
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{
-                        color: '#78716c',
-                        fontWeight: 'bold',
-                        fontFamily: 'monospace'
-                      }}>ID:</span>
-                      <span style={{
-                        backgroundColor: '#0c0a09',
-                        color: '#4ade80',
-                        padding: '4px 12px',
-                        border: '2px solid #44403c',
-                        fontFamily: 'monospace',
-                        fontSize: '14px'
-                      }}>
-                        {selectedItem.namespacedId}
-                      </span>
-                    </div>
-                    
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{
-                        color: '#78716c',
-                        fontWeight: 'bold',
-                        fontFamily: 'monospace'
-                      }}>STACK:</span>
-                      <span style={{
-                        backgroundColor: '#0c0a09',
-                        color: 'white',
-                        padding: '4px 12px',
-                        border: '2px solid #44403c',
-                        fontFamily: 'monospace'
-                      }}>
-                        x{selectedItem.stackSize}
-                      </span>
-                    </div>
-                    
-                    {selectedItem.renewable !== undefined && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                          color: '#78716c',
-                          fontWeight: 'bold',
-                          fontFamily: 'monospace'
-                        }}>RENEWABLE:</span>
-                        <span style={{
-                          padding: '4px 12px',
-                          border: '2px solid',
-                          borderColor: selectedItem.renewable ? '#14532d' : '#7f1d1d',
-                          backgroundColor: selectedItem.renewable ? '#16a34a' : '#dc2626',
-                          color: 'white',
-                          fontWeight: 'bold',
-                          fontFamily: 'monospace'
-                        }}>
-                          {selectedItem.renewable ? 'YES' : 'NO'}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {selectedItem.hardness !== undefined && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                          color: '#78716c',
-                          fontWeight: 'bold',
-                          fontFamily: 'monospace'
-                        }}>HARDNESS:</span>
-                        <span style={{
-                          backgroundColor: '#0c0a09',
-                          color: 'white',
-                          padding: '4px 12px',
-                          border: '2px solid #44403c',
-                          fontFamily: 'monospace'
-                        }}>
-                          {selectedItem.hardness}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {selectedItem.transparent !== undefined && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{
-                          color: '#78716c',
-                          fontWeight: 'bold',
-                          fontFamily: 'monospace'
-                        }}>TRANSPARENT:</span>
-                        <span style={{
-                          padding: '4px 12px',
-                          border: '2px solid',
-                          borderColor: selectedItem.transparent ? '#1e40af' : '#44403c',
-                          backgroundColor: selectedItem.transparent ? '#2563eb' : '#57534e',
-                          color: 'white',
-                          fontWeight: 'bold',
-                          fontFamily: 'monospace'
-                        }}>
-                          {selectedItem.transparent ? 'YES' : 'NO'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              
-              <button
-                onClick={() => setSelectedItem(null)}
-                style={{
-                  width: '100%',
-                  backgroundColor: '#15803d',
-                  border: '4px solid #14532d',
-                  color: 'white',
-                  fontWeight: '900',
-                  padding: '12px',
-                  fontFamily: 'monospace',
-                  boxShadow: '0 4px 0 #14532d',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#16a34a';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#15803d';
-                }}
-              >
-                CLOSE
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Loading */}
+      {loading && (
+        <View className="p-8">
+          <ActivityIndicator size="large" color="#FCD34D" />
+          <Text className="text-center text-white font-bold mt-4">
+            Buscando Pokémon...
+          </Text>
+        </View>
       )}
-    </div>
+
+      {/* Pokémon Seleccionado */}
+      {pokemon && !loading && (
+        <View className="p-4">
+          <View className="bg-yellow-300 rounded-2xl border-8 border-gray-900 overflow-hidden">
+            {/* Header del Pokémon */}
+            <View className="bg-blue-600 p-4 border-b-4 border-gray-900">
+              <View className="flex-row justify-between items-center">
+                <Text className="text-3xl font-black text-white uppercase">
+                  {pokemon.name}
+                </Text>
+                <Text className="text-xl font-black text-yellow-300">
+                  #{pokemon.id.toString().padStart(3, '0')}
+                </Text>
+              </View>
+            </View>
+
+            {/* Imagen del Pokémon */}
+            <View className="bg-white p-6 border-b-4 border-gray-900">
+              <View className="bg-gray-200 rounded-xl border-4 border-gray-800 p-4">
+                <Image
+                  source={{ uri: pokemon.image }}
+                  className="w-full h-64"
+                  resizeMode="contain"
+                />
+              </View>
+            </View>
+
+            {/* Tipos */}
+            <View className="bg-white p-4 border-b-4 border-gray-900">
+              <Text className="text-sm font-black text-gray-600 mb-2 uppercase">
+                Tipo
+              </Text>
+              <View className="flex-row gap-2">
+                {pokemon.types.map((type, index) => (
+                  <View
+                    key={index}
+                    style={{ backgroundColor: getTypeColor(type) }}
+                    className="px-4 py-2 rounded-lg border-4 border-gray-900"
+                  >
+                    <Text className="font-black text-white uppercase text-sm">
+                      {type}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Info Física */}
+            <View className="bg-white p-4 border-b-4 border-gray-900">
+              <Text className="text-sm font-black text-gray-600 mb-3 uppercase">
+                Información Física
+              </Text>
+              <View className="flex-row justify-around">
+                <View className="bg-blue-100 p-3 rounded-lg border-4 border-gray-900 flex-1 mr-2">
+                  <Text className="text-2xl text-center mb-1">📏</Text>
+                  <Text className="text-center font-black text-gray-800">
+                    {pokemon.height}m
+                  </Text>
+                  <Text className="text-center text-xs text-gray-600 font-bold">
+                    Altura
+                  </Text>
+                </View>
+                <View className="bg-green-100 p-3 rounded-lg border-4 border-gray-900 flex-1 ml-2">
+                  <Text className="text-2xl text-center mb-1">⚖️</Text>
+                  <Text className="text-center font-black text-gray-800">
+                    {pokemon.weight}kg
+                  </Text>
+                  <Text className="text-center text-xs text-gray-600 font-bold">
+                    Peso
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Estadísticas */}
+            <View className="bg-white p-4 border-b-4 border-gray-900">
+              <Text className="text-sm font-black text-gray-600 mb-3 uppercase">
+                Estadísticas Base
+              </Text>
+              <StatBar label="HP" value={pokemon.stats.hp} color="#FF5959" />
+              <StatBar label="Ataque" value={pokemon.stats.attack} color="#F5AC78" />
+              <StatBar label="Defensa" value={pokemon.stats.defense} color="#FAE078" />
+              <StatBar label="At. Esp." value={pokemon.stats.specialAttack} color="#9DB7F5" />
+              <StatBar label="Def. Esp." value={pokemon.stats.specialDefense} color="#A7DB8D" />
+              <StatBar label="Velocidad" value={pokemon.stats.speed} color="#FA92B2" />
+              
+              <View className="mt-4 bg-gray-800 p-3 rounded-lg border-4 border-gray-900">
+                <Text className="text-white font-black text-center text-lg">
+                  Total: {Object.values(pokemon.stats).reduce((a, b) => a + b, 0)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Habilidades */}
+            <View className="bg-white p-4">
+              <Text className="text-sm font-black text-gray-600 mb-3 uppercase">
+                Habilidades
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {pokemon.abilities.map((ability, index) => (
+                  <View
+                    key={index}
+                    className="bg-purple-500 px-3 py-2 rounded-lg border-4 border-gray-900"
+                  >
+                    <Text className="font-black text-white text-xs uppercase">
+                      {ability.replace('-', ' ')}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Pokémon Aleatorios */}
+      {!pokemon && !loading && (
+        <View className="p-4">
+          <Text className="text-2xl font-black text-yellow-300 mb-4 text-center" style={{ textShadowColor: '#1a1a1a', textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 0 }}>
+            POKÉMON DESTACADOS
+          </Text>
+          <View className="flex-row flex-wrap justify-between">
+            {randomPokemon.map((poke) => (
+              <TouchableOpacity
+                key={poke.id}
+                onPress={() => {
+                  setPokemon(poke);
+                  setSearchTerm('');
+                }}
+                className="w-[48%] bg-white rounded-xl border-4 border-gray-900 mb-4 overflow-hidden"
+                style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 0 }}
+              >
+                <View className="bg-gray-200 p-3 border-b-4 border-gray-900">
+                  <Image
+                    source={{ uri: poke.image }}
+                    className="w-full h-32"
+                    resizeMode="contain"
+                  />
+                </View>
+                <View className="p-3 bg-blue-500">
+                  <Text className="font-black text-white text-center uppercase">
+                    {poke.name}
+                  </Text>
+                  <Text className="text-yellow-300 text-center font-bold text-xs">
+                    #{poke.id.toString().padStart(3, '0')}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+          
+          <TouchableOpacity
+            onPress={loadRandomPokemon}
+            className="bg-green-500 p-4 rounded-xl border-4 border-gray-900 mt-2"
+            style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 0 }}
+          >
+            <Text className="text-white font-black text-center text-lg uppercase">
+              🔄 Cargar Más Pokémon
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View className="h-8" />
+    </ScrollView>
   );
-}
+};
+
+export default PokemonApp;
