@@ -1,16 +1,15 @@
 import "../global.css"
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { Stack } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { SearchBar } from '../components/SearchBar';
-import { PokemonDetail } from '../components/PokemonDetail';
 import { PokemonCard } from '../components/PokemonCard';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Pokemon } from '../types/pokemon';
 import { parsePokemonData } from '../utils/pokemonUtils';
 
 const PokemonApp = () => {
-  const [pokemon, setPokemon] = useState<Pokemon | null>(null);
+  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -42,15 +41,15 @@ const PokemonApp = () => {
       setError('Error 400: Por favor ingresa un nombre o ID válido.');
       return;
     }
-  
+
     setLoading(true);
     setError('');
-  
+
     try {
       const response = await fetch(
         `https://pokeapi.co/api/v2/pokemon/${search.toLowerCase()}`
       );
-  
+
       if (!response.ok) {
         if (response.status === 404) {
           throw new Error(`Error 404: No se encontró ningún pokémon llamado "${search}".`);
@@ -62,11 +61,13 @@ const PokemonApp = () => {
           throw new Error(`Error ${response.status}: Algo salió mal al buscar el pokémon.`);
         }
       }
-  
+
       const data = await response.json();
-      setPokemon(parsePokemonData(data));
+      const pokemon = parsePokemonData(data);
+      
+      // Navegar a la página de detalle
+      router.push(`/pokemon/${pokemon.id}`);
     } catch (err: any) {
-      // Si el error ya tiene un mensaje personalizado, úsalo
       if (err.message.startsWith('Error')) {
         setError(err.message);
       } else if (err.name === 'TypeError') {
@@ -74,13 +75,11 @@ const PokemonApp = () => {
       } else {
         setError(`Error desconocido: ${err.message || 'Algo salió mal.'}`);
       }
-      setPokemon(null);
     } finally {
       setLoading(false);
     }
   };
 
-  // RENDERIZADO CONDICIONAL: Header
   const renderHeader = () => (
     <View className="bg-red-700 pt-12 pb-6 px-4 border-b-8 border-gray-900">
       <View className="flex-row items-center justify-center mb-4">
@@ -97,41 +96,6 @@ const PokemonApp = () => {
     </View>
   );
 
-  // RENDERIZADO CONDICIONAL: Contenido principal
-  const renderContent = () => {
-    // Si está cargando, mostrar spinner
-    if (loading) {
-      return <LoadingSpinner />;
-    }
-
-    // Si hay un pokémon seleccionado, mostrar detalles
-    if (pokemon) {
-      return (
-        <>
-          <PokemonDetail pokemon={pokemon} />
-          <View className="p-4">
-            <TouchableOpacity
-              onPress={() => {
-                setPokemon(null);
-                setSearchTerm('');
-              }}
-              className="bg-yellow-400 p-4 rounded-xl border-4 border-gray-900"
-              style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 0 }}
-            >
-              <Text className="text-gray-900 font-black text-center text-lg uppercase">
-                ⬅️ Volver a la lista
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      );
-    }
-
-    // Si no hay pokémon seleccionado, mostrar lista de destacados
-    return renderPokemonList();
-  };
-
-  // RENDERIZADO CONDICIONAL: Lista de pokémon destacados
   const renderPokemonList = () => (
     <View className="p-4">
       <Text 
@@ -148,10 +112,7 @@ const PokemonApp = () => {
               <PokemonCard
                 key={poke.id}
                 pokemon={poke}
-                onPress={() => {
-                  setPokemon(poke);
-                  setSearchTerm('');
-                }}
+                onPress={() => router.push(`/pokemon/${poke.id}`)}
               />
             ))}
           </View>
@@ -177,23 +138,20 @@ const PokemonApp = () => {
   );
 
   return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView className="flex-1 bg-red-600">
-        {renderHeader()}
-        
-        <SearchBar
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          onSearch={() => fetchPokemon(searchTerm)}
-          error={error}
-        />
+    <ScrollView className="flex-1 bg-red-600">
+      {renderHeader()}
+      
+      <SearchBar
+        searchTerm={searchTerm}
+        onSearchChange={setSearchTerm}
+        onSearch={() => fetchPokemon(searchTerm)}
+        error={error}
+      />
 
-        {renderContent()}
+      {loading ? <LoadingSpinner /> : renderPokemonList()}
 
-        <View className="h-8" />
-      </ScrollView>
-    </>
+      <View className="h-8" />
+    </ScrollView>
   );
 };
 
