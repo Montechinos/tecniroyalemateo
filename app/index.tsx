@@ -39,26 +39,41 @@ const PokemonApp = () => {
 
   const fetchPokemon = async (search: string) => {
     if (!search.trim()) {
-      setError('Por favor ingresa un nombre o ID');
+      setError('Error 400: Por favor ingresa un nombre o ID válido.');
       return;
     }
-
+  
     setLoading(true);
     setError('');
-
+  
     try {
       const response = await fetch(
         `https://pokeapi.co/api/v2/pokemon/${search.toLowerCase()}`
       );
-
+  
       if (!response.ok) {
-        throw new Error('Pokémon no encontrado');
+        if (response.status === 404) {
+          throw new Error(`Error 404: No se encontró ningún pokémon llamado "${search}".`);
+        } else if (response.status === 500) {
+          throw new Error('Error 500: El servidor está teniendo problemas. Intenta más tarde.');
+        } else if (response.status === 503) {
+          throw new Error('Error 503: El servicio no está disponible temporalmente.');
+        } else {
+          throw new Error(`Error ${response.status}: Algo salió mal al buscar el pokémon.`);
+        }
       }
-
+  
       const data = await response.json();
       setPokemon(parsePokemonData(data));
-    } catch (err) {
-      setError(`Error 404: No se encontró ningún pokémon llamado "${search}".`);
+    } catch (err: any) {
+      // Si el error ya tiene un mensaje personalizado, úsalo
+      if (err.message.startsWith('Error')) {
+        setError(err.message);
+      } else if (err.name === 'TypeError') {
+        setError('Error de Red: No hay conexión a internet. Verifica tu conexión.');
+      } else {
+        setError(`Error desconocido: ${err.message || 'Algo salió mal.'}`);
+      }
       setPokemon(null);
     } finally {
       setLoading(false);
