@@ -1,0 +1,19 @@
+export interface PokemonStats {
+    hp: number;
+    attack: number;
+    defense: number;
+    specialAttack: number;
+    specialDefense: number;
+    speed: number;
+  }
+  
+  export interface Pokemon {
+    id: number;
+    name: string;
+    image: string;
+    types: string[];
+    height: number;
+    weight: number;
+    stats: PokemonStats;
+    abilities: string[];
+  }
