@@ -3,6 +3,7 @@ import { View, Text, Image } from 'react-native';
 import { Pokemon } from '../types/pokemon';
 import { StatBar } from './StatBar';
 import { TypeBadge } from './TypeBadge';
+import { GeminiChat } from './GeminiChat';
 
 interface PokemonDetailProps {
   pokemon: Pokemon;
@@ -93,7 +94,7 @@ export const PokemonDetail: React.FC<PokemonDetailProps> = ({ pokemon }) => (
       </View>
 
       {/* Habilidades */}
-      <View className="bg-white p-4">
+      <View className="bg-white p-4 border-b-4 border-gray-900">
         <Text className="text-sm font-black text-gray-600 mb-3 uppercase">
           Habilidades
         </Text>
@@ -110,6 +111,12 @@ export const PokemonDetail: React.FC<PokemonDetailProps> = ({ pokemon }) => (
           ))}
         </View>
       </View>
+
+      {/* ⬇️⬇️⬇️ NUEVO: Chat con IA ⬇️⬇️⬇️ */}
+      <GeminiChat 
+        pokemonName={pokemon.name} 
+        pokemonTypes={pokemon.types} 
+      />
     </View>
   </View>
 );

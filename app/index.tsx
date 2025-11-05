@@ -85,7 +85,7 @@ const PokemonApp = () => {
         <View className="w-12 h-12 bg-white rounded-full border-4 border-gray-900 mr-3">
           <View className="w-full h-full rounded-full border-2 border-blue-400" />
         </View>
-        <Text className="text-5xl font-black text-yellow-300">
+        <Text className="text-5xl font-black text-yellow-300" style={{ textShadowColor: '#1a1a1a', textShadowOffset: { width: 3, height: 3 }, textShadowRadius: 0 }}>
           POKÉDEX
         </Text>
       </View>
